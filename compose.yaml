@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Dextérité: the app (API and webapp) and its database. Settings come from `.env`
+# (copy `.env.example`). Behind Traefik, add compose.traefik.yaml (see docs/traefik.md).
+#   docker compose up -d                          app and database
+#   docker compose --profile geocoder up -d       plus a self-hosted Photon for place names
+name: dexterite
+
+services:
+  app:
+    image: alitschgy/dexterite:0.1.0
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://dexterite:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/dexterite
+      DEXTERITE_LANGUAGES: ${DEXTERITE_LANGUAGES:-en,fr}
+      DEXTERITE_SESSION_DAYS: ${DEXTERITE_SESSION_DAYS:-}
+      DEXTERITE_GEOCODER_URL: ${DEXTERITE_GEOCODER_URL:-}
+      DEXTERITE_SECURE_COOKIES: ${DEXTERITE_SECURE_COOKIES:-true}
+      DEXTERITE_TRUST_PROXY: ${DEXTERITE_TRUST_PROXY:-false}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    ports:
+      - "${DEXTERITE_BIND:-127.0.0.1}:${DEXTERITE_PORT:-3000}:3000"
+    volumes:
+      # Reference bundles to import: docker compose exec app import-reference /bundle/<version>
+      - ./reference:/bundle:ro
+
+  db:
+    image: alitschgy/dexterite-db:0.1.0
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dexterite
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: dexterite
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dexterite -d dexterite"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # Optional reverse geocoder (docs/geocoder.md). Unofficial community image of Photon; it
+  # downloads a prebuilt index of PHOTON_REGION on first start, then checks for a newer one. Set
+  # DEXTERITE_GEOCODER_URL=http://photon:2322 to use it.
+  photon:
+    image: rtuszik/photon-docker:latest
+    profiles: [geocoder]
+    restart: unless-stopped
+    environment:
+      # Andorra, the smallest index, until PHOTON_REGION is set: never 60 GB by mistake.
+      REGION: ${PHOTON_REGION:-andorra}
+      UPDATE_STRATEGY: ${PHOTON_UPDATE_STRATEGY:-SEQUENTIAL}
+      UPDATE_INTERVAL: ${PHOTON_UPDATE_INTERVAL:-30d}
+      JAVA_PARAMS: ${PHOTON_JAVA_PARAMS:-}
+    volumes:
+      - photon-data:/photon/data
+
+volumes:
+  db-data:
+  photon-data:

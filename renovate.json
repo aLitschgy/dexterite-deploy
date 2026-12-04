@@ -1,0 +1,11 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "packageRules": [
+    {
+      "description": "Dextérité images are released together: one pull request per release.",
+      "matchPackageNames": ["alitschgy/dexterite", "alitschgy/dexterite-db"],
+      "groupName": "Dextérité images"
+    }
+  ]
+}

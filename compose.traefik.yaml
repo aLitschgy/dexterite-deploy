@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Serves the app through an existing Traefik, on its Docker network, with HTTPS.
+# Enable it in .env: COMPOSE_FILE=compose.yaml:compose.traefik.yaml (docs/traefik.md).
+services:
+  app:
+    # Reached through Traefik only.
+    ports: !reset []
+    environment:
+      DEXTERITE_TRUST_PROXY: "true"
+    networks: [default, traefik]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_NETWORK:-traefik}
+      traefik.http.routers.dexterite.rule: Host(`${DEXTERITE_DOMAIN:?set DEXTERITE_DOMAIN in .env}`)
+      traefik.http.routers.dexterite.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.dexterite.tls: "true"
+      traefik.http.routers.dexterite.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      traefik.http.routers.dexterite.middlewares: dexterite-compress
+      traefik.http.middlewares.dexterite-compress.compress: "true"
+      traefik.http.services.dexterite.loadbalancer.server.port: "3000"
+
+networks:
+  traefik:
+    name: ${TRAEFIK_NETWORK:-traefik}
+    external: true
