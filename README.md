@@ -25,6 +25,8 @@ import the reference data, without which search finds no species.
 
 | Page                                                 | Content                                                      |
 | ---------------------------------------------------- | ------------------------------------------------------------ |
+| [Design](docs/design.md)                             | Scope, constraints, identification engine, data, architecture |
+| [Roadmap](docs/roadmap.md)                           | Phases, gates and what remains to be done                    |
 | [Installation](docs/install.md)                      | Requirements, first start, first account, reference data     |
 | [Configuration](docs/configuration.md)               | Every variable of `.env`, and the settings of the admin area |
 | [Traefik](docs/traefik.md)                           | HTTPS through an existing Traefik                            |
@@ -43,15 +45,25 @@ import the reference data, without which search finds no species.
 
 The `inference` container (photo identification) comes with photos, in a later release.
 
-## Changes from the scoping document
+### Why a custom database image
 
-`docs/cadrage.md` is the original scoping document (French) and is kept as written. Since then:
+The app needs two PostgreSQL extensions in the same database: **PostGIS** (observation
+places, geographic queries) and **pgvector** (species embeddings, similarity search for photo
+identification). An extension must be installed in the image before `CREATE EXTENSION` can
+enable it, and no published image has both for amd64 and arm64:
 
-- Images are published publicly on **Docker Hub** (`alitschgy/…`), not on GHCR.
-- The database image is published as `alitschgy/dexterite-db`, built by `dexterite-server`.
-- The `inference` container is left out until photos are supported. It will load the model
-  only when photos are identified and free its memory when idle.
-- Place names come from an optional reverse geocoder; a self-hosted Photon is recommended.
+| Image                | PostGIS | pgvector | arm64 |
+| -------------------- | ------- | -------- | ----- |
+| `postgres`           | no      | no       | yes   |
+| `postgis/postgis`    | yes     | no       | no    |
+| `pgvector/pgvector`  | no      | yes      | yes   |
+
+`alitschgy/dexterite-db` is therefore the official `postgres:18-trixie` image plus the PostGIS
+and pgvector packages of the PostgreSQL apt repository it already uses, at pinned versions,
+and nothing else ([`docker/db/Dockerfile`](https://github.com/aLitschgy/dexterite-server/blob/main/docker/db/Dockerfile)
+in `dexterite-server`). Installing the extensions when the container starts would need network
+access at every start and would not pin their versions. The image is rebuilt with every release
+of `dexterite-server`, which also picks up the fixes of the official image.
 
 ## License
 
