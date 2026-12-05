@@ -12,7 +12,8 @@ Variables go in `.env`, next to `compose.yaml`. After a change: `docker compose 
 | `COMPOSE_FILE`         | (unset)       | `compose.yaml:compose.traefik.yaml` to serve through [Traefik](traefik.md)           |
 | `COMPOSE_PROFILES`     | (unset)       | `geocoder` to start the bundled [Photon](geocoder.md) with every `docker compose up` |
 | `DEXTERITE_DOMAIN`     | (Traefik)     | Domain of the instance, e.g. `dex.example.org`                                       |
-| `TRAEFIK_NETWORK`      | `traefik`     | Docker network shared with Traefik                                                   |
+| `TRAEFIK_NETWORK`      | `dexterite-web` | Docker network shared with Traefik: created by this stack, or Traefik's own network |
+| `TRAEFIK_NETWORK_EXTERNAL` | `false`   | `false`: Traefik joins the network of this stack; `true`: the app joins Traefik's existing network |
 | `TRAEFIK_ENTRYPOINT`   | `websecure`   | Traefik entry point for HTTPS                                                        |
 | `TRAEFIK_CERTRESOLVER` | `letsencrypt` | Traefik certificate resolver                                                         |
 

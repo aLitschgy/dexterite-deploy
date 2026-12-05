@@ -24,6 +24,8 @@ jobs:
           docker compose config --quiet
           docker compose --profile geocoder config --quiet
           docker compose -f compose.yaml -f compose.traefik.yaml --profile geocoder config --quiet
+          TRAEFIK_NETWORK=traefik TRAEFIK_NETWORK_EXTERNAL=true \
+            docker compose -f compose.yaml -f compose.traefik.yaml config --quiet
       - name: Start the app and the database
         run: |
           cp .env.example .env

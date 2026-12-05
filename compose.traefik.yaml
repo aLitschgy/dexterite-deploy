@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# Serves the app through an existing Traefik, on its Docker network, with HTTPS.
+# Serves the app through an existing Traefik, with HTTPS.
 # Enable it in .env: COMPOSE_FILE=compose.yaml:compose.traefik.yaml (docs/traefik.md).
+# Two ways to share a network with Traefik, chosen in .env:
+#   TRAEFIK_NETWORK_EXTERNAL=false (default)  this stack creates its own network, TRAEFIK_NETWORK
+#                                             (dexterite-web), and Traefik joins it
+#   TRAEFIK_NETWORK_EXTERNAL=true             the app joins Traefik's network, TRAEFIK_NETWORK
+# Either way only the app is on that network: the database stays on the stack's own network.
 services:
   app:
     # Reached through Traefik only.
     ports: !reset []
     environment:
       DEXTERITE_TRUST_PROXY: "true"
-    networks: [default, traefik]
+    networks: [default, proxy]
     labels:
       traefik.enable: "true"
-      traefik.docker.network: ${TRAEFIK_NETWORK:-traefik}
+      traefik.docker.network: ${TRAEFIK_NETWORK:-dexterite-web}
       traefik.http.routers.dexterite.rule: Host(`${DEXTERITE_DOMAIN:?set DEXTERITE_DOMAIN in .env}`)
       traefik.http.routers.dexterite.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
       traefik.http.routers.dexterite.tls: "true"
@@ -20,6 +25,6 @@ services:
       traefik.http.services.dexterite.loadbalancer.server.port: "3000"
 
 networks:
-  traefik:
-    name: ${TRAEFIK_NETWORK:-traefik}
-    external: true
+  proxy:
+    name: ${TRAEFIK_NETWORK:-dexterite-web}
+    external: ${TRAEFIK_NETWORK_EXTERNAL:-false}
