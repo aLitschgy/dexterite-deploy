@@ -122,8 +122,12 @@ accepted. Data is imported by versioned scripts, never by scraping an API.
   through the website API.
 - Attribution in the iNaturalist format: "© Name, some rights reserved (CC-BY)", shown under
   each photo and listed on a "Credits" page. The pipeline keeps 3 to 5 reference photos per
-  species and imports only their URLs and attribution. The `app` container downloads the
-  thumbnails on demand and caches them.
+  species and imports only their URLs and attribution. Clients load the photos directly from
+  Wikimedia Commons and the iNaturalist open data bucket: no server cache or proxy (owner
+  decision, 2026-12-06), stated on the "About and credits" page. A photo that fails to load is
+  hidden and the next one shown. Links are refreshed with each bundle, built with every
+  inference release; photos are never looked up on the fly (the iNaturalist website API is
+  ruled out).
 - Exclude every NC dataset, including when an aggregator redistributes it.
 - Species names are shown in the interface language. A name missing in that language is
   replaced by the scientific name, never by a name in another language. The available
@@ -179,7 +183,7 @@ Tables marked _(phase 2)_ do not exist yet.
 | `app_user`, `session`, `invitation` | Accounts (`email`, `locale`, …), sessions, invitation links                                                                          |
 | `instance_setting`           | Settings edited in the administration                                                                                                       |
 | `observation`                | `id`, `user_id`, `taxon_id`, `observed_at`, `latitude`, `longitude`, `location_precision`, `method` (manual or photo)                       |
-| `taxon_media` _(phase 2)_    | `taxon_id`, `url`, `author`, `license`, `source`, `source_url`, `position`, `thumbnail_key`                                                 |
+| `taxon_media` _(phase 2)_    | `taxon_id`, `url`, `author`, `license`, `source`, `source_url`, `position`, `width`, `height`                                                     |
 | `photo` _(phase 2)_          | `id`, `observation_id`, `original_key` (with EXIF, private), `display_key` (without EXIF), `license`, `is_cover`                            |
 | `identification` _(phase 2)_ | `id`, `photo_id`, `model_name`, `model_version`, `candidates` (JSON: top 5 and scores), `chosen_taxon_id`, `outcome` (confirmed, corrected, rejected) |
 
