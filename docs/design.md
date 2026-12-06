@@ -70,7 +70,9 @@ depending on confidence, and nothing is saved without a choice of the user.
    copy without EXIF for any shared display. The image is resized for the model.
 2. **Image embedding.** BioCLIP 2 computes the image vector.
 3. **Comparison with the species.** The text embeddings of every reference species are
-   computed once in advance and stored in pgvector. Cosine similarity, then softmax, top 5.
+   computed once in advance and loaded by `inference` with the model. Cosine similarity with
+   every species, then softmax over all of them (the calibrated scores need the whole set, so
+   no vector index would help): `inference` returns the best candidates with their scores.
 4. **Geographic prior.** A list of the species observed in the region, built from GBIF
    occurrences per country or grid cell, re-weights the scores. A species out of range is not
    excluded, only penalised: it may be migrating, escaped from captivity or poorly mapped.
@@ -126,7 +128,8 @@ accepted. Data is imported by versioned scripts, never by scraping an API.
 
 **Reference bundles.** The import pipeline runs in `dexterite-inference`, outside the instance.
 It builds the GBIF taxonomy, the Wikidata names, the reference photos, the species lists per
-region and the BioCLIP 2 text embeddings (no training), and exports a **reference bundle**: a
+region and the BioCLIP 2 text embeddings (no training, used by `inference` only, not
+imported into the database), and exports a **reference bundle**: a
 `manifest.json` and gzipped CSV files, each checked by SHA-256. The host imports it with
 `docker compose exec app import-reference /bundle/<version>`, in one transaction (see
 [reference-data.md](reference-data.md)). Bundles will be published with the releases of
@@ -143,7 +146,7 @@ deployed with Docker Compose, behind Traefik or any reverse proxy.
 | Webapp     | React + Vite + TypeScript, i18next, PWA                                                       | Installable on mobile until the app exists                                               |
 | API        | Node 24 + Fastify + TypeScript, OpenAPI schema; the same container serves the built webapp    | pnpm workspace in `dexterite-server`, `node:24-alpine` images                            |
 | Inference  | Python + FastAPI + ONNX Runtime, separate container                                           | The BioCLIP 2 image encoder is exported once to ONNX: a light image, without PyTorch     |
-| Database   | PostgreSQL 18 + pgvector + PostGIS, image `alitschgy/dexterite-db`                            | Similarity search and geographic queries in the same database                            |
+| Database   | PostgreSQL 18, official `postgres:18-alpine` image, contrib extensions only                  | No image to maintain; positions are plain latitude/longitude, similarity is in `inference` |
 | Photos     | Local volume, then self-hosted S3 storage (Garage)                                            | Simple migration when the app opens to the public                                        |
 | Auth       | Local accounts (Argon2), sign-up by invitation; optional OIDC later                           | A third-party host can plug in Authentik or Keycloak                                     |
 | Geocoding  | Optional reverse geocoder, self-hosted Photon recommended (profile `geocoder`)                | Place names without sending positions to a third-party service                           |
@@ -155,12 +158,12 @@ Tables marked _(phase 2)_ do not exist yet.
 
 | Table                        | Key fields                                                                                                                                  |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `taxon`                      | `id`, `gbif_key`, `wikidata_qid`, `scientific_name`, `rank`, `parent_id`, `iucn_status`, `text_embedding` (vector)                          |
+| `taxon`                      | `id`, `gbif_key`, `wikidata_qid`, `scientific_name`, `rank`, `parent_id`, `iucn_status`, `photo_observations`, `active`                     |
 | `taxon_name`                 | `taxon_id`, `lang`, `name`, `is_preferred`, `source`, `license`                                                                             |
 | `dataset`, `reference_release` | Credited datasets and the history of imported reference bundles                                                                          |
 | `app_user`, `session`, `invitation` | Accounts (`email`, `locale`, …), sessions, invitation links                                                                          |
 | `instance_setting`           | Settings edited in the administration                                                                                                       |
-| `observation`                | `id`, `user_id`, `taxon_id`, `observed_at`, `location` (PostGIS), `location_precision`, `method` (manual or photo)                          |
+| `observation`                | `id`, `user_id`, `taxon_id`, `observed_at`, `latitude`, `longitude`, `location_precision`, `method` (manual or photo)                       |
 | `taxon_media` _(phase 2)_    | `taxon_id`, `url`, `author`, `license`, `source`, `source_url`, `position`, `thumbnail_key`                                                 |
 | `photo` _(phase 2)_          | `id`, `observation_id`, `original_key` (with EXIF, private), `display_key` (without EXIF), `license`, `is_cover`                            |
 | `identification` _(phase 2)_ | `id`, `photo_id`, `model_name`, `model_version`, `candidates` (JSON: top 5 and scores), `chosen_taxon_id`, `outcome` (confirmed, corrected, rejected) |
@@ -178,12 +181,15 @@ code, not by container. Release 0.1.0 has only `app` and `db`; `inference` comes
 | Container   | Content                                                                                          | Image size                          |
 | ----------- | ------------------------------------------------------------------------------------------------ | ----------------------------------- |
 | `app`       | Fastify serves the API under `/api` and the Vite build of the webapp under `/`                   | About 200 MB (`node:24-alpine`)     |
-| `db`        | Official `postgres:18-trixie` + PostGIS 3.7 + pgvector (`alitschgy/dexterite-db`)                | Official image + 2 extensions       |
+| `db`        | Official `postgres:18-alpine`, used as is                                                        | About 110 MB                        |
 | `inference` | FastAPI + ONNX Runtime + preprocessing, without PyTorch (phase 2)                                | About 300 MB, without the model     |
 | `photon`    | Reverse geocoder, community image `rtuszik/photon-docker` (profile `geocoder`, optional)         | Index downloaded for the region     |
 
-- `db`: no published image has both PostGIS and pgvector for amd64 and arm64, so
-  `dexterite-server` builds a minimal one (see the [README](../README.md#why-a-custom-database-image)).
+- `db`: only the contrib extensions of the official image (`pg_trgm`, `unaccent`, `citext`).
+  PostGIS and pgvector were dropped (owner decision, 2026-12-06) to avoid publishing a custom
+  image: positions are latitude/longitude columns (a map rectangle is two ranges, a grid cell of
+  the geographic prior is computed from them), and the similarity with every species is a
+  matrix product done by `inference`.
 - `app`: the multi-stage Dockerfile builds `apps/web` and `apps/api` separately and copies both
   results into the final stage. Layers stay separate in `dexterite-server`: routes, services
   and data access in the API, and a shared `packages/domain` (types, validation rules).
@@ -200,7 +206,7 @@ code, not by container. Release 0.1.0 has only `app` and `db`; `inference` comes
 | -------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------ |
 | Full BioCLIP 2 (fp32, image + text)                | 1.71 GB (published file)                | Downloaded from Hugging Face; text is only used for import   |
 | Image encoder only, ONNX                           | 1,216 MB fp32, 306 MB int8              | **Loaded by the `inference` container** (fp32 by default)    |
-| Species text embeddings (768 dimensions, fp16)     | about 1.5 MB per 1,000 species          | 87,849 species are about 135 MB, stored in pgvector          |
+| Species text embeddings (768 dimensions, fp16)     | about 1.5 MB per 1,000 species          | 87,849 species are about 135 MB, loaded by `inference`       |
 
 Measured in phase 0 on CPU: about 2 GB of RAM and 0.3 s per photo with the fp32 encoder, about 0.7 GB and 0.1 s in int8 (slightly less accurate).
 
@@ -243,7 +249,7 @@ by a lawyer.
 
 | Repository                   | Content                                                                                                   | Publishes                                                                                         |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `dexterite-server`           | Fastify API, React webapp, shared `domain` package, migrations, OpenAPI spec, Dockerfile of the `db` image | `alitschgy/dexterite` and `alitschgy/dexterite-db` on Docker Hub, `openapi.json` with each release |
+| `dexterite-server`           | Fastify API, React webapp, shared `domain` package, migrations, OpenAPI spec                              | `alitschgy/dexterite` on Docker Hub, `openapi.json` with each release                             |
 | `dexterite-inference`        | FastAPI inference service and import pipeline, in Python (`uv`)                                           | Reference bundles, then `alitschgy/dexterite-inference` on Docker Hub (phase 2)                   |
 | `dexterite-mobile` (phase 3) | Flutter app, client generated from the `openapi.json` of a `dexterite-server` release                     | APK, F-Droid, Play Store                                                                          |
 | `dexterite-deploy`           | `compose.yaml`, `compose.traefik.yaml`, `.env.example`, this document, installation and upgrade docs      | A release = a set of image versions tested together                                               |

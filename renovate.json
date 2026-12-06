@@ -8,8 +8,8 @@
       "automerge": true
     },
     {
-      "description": "Dextérité images are released together: one pull request per release, always merged by hand.",
-      "matchPackageNames": ["alitschgy/dexterite", "alitschgy/dexterite-db"],
+      "description": "Dextérité and its database are released together: one pull request per release, always merged by hand.",
+      "matchPackageNames": ["alitschgy/dexterite", "postgres"],
       "groupName": "Dextérité images",
       "automerge": false
     }
