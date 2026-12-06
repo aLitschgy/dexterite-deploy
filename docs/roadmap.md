@@ -40,7 +40,7 @@ species photos.
       download DOI cited), applied by `inference` from an optional position (Natural Earth
       countries); strength fitted on the evaluation set, "no animal" threshold calibrated.
 - [ ] Reference photos: 3 to 5 per species from Wikimedia Commons (Wikidata P18) and
-      iNaturalist open data (CC0 / CC BY only), URLs and attribution only, exported in the bundle.
+      iNaturalist open data (CC0, public domain, CC BY or CC BY-SA), URLs and attribution only, exported in the bundle.
 - [ ] Inference service `/v1/identify`: ONNX encoder published with the releases, the variant
       chosen by `DEXTERITE_MODEL_VARIANT` (int8 by default, fp32) downloaded into the `models`
       volume (SHA-256), loaded on demand and freed when idle.
