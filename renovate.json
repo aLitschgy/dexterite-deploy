@@ -3,9 +3,15 @@
   "extends": ["config:recommended"],
   "packageRules": [
     {
-      "description": "Dextérité images are released together: one pull request per release.",
+      "description": "Minor and patch updates are merged automatically once the CI passes; major updates wait for a review.",
+      "matchUpdateTypes": ["minor", "patch"],
+      "automerge": true
+    },
+    {
+      "description": "Dextérité images are released together: one pull request per release, always merged by hand.",
       "matchPackageNames": ["alitschgy/dexterite", "alitschgy/dexterite-db"],
-      "groupName": "Dextérité images"
+      "groupName": "Dextérité images",
+      "automerge": false
     }
   ]
 }
