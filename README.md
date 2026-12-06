@@ -5,9 +5,9 @@ Compose: collect the animals you observe in the wild, in a dex shared by the peo
 
 A release of this repository is a set of image versions tested together:
 
-| Release | `alitschgy/dexterite` | Database                            | Content                                       |
-| ------- | --------------------- | ----------------------------------- | --------------------------------------------- |
-| 0.1.0   | 0.1.0                 | `alitschgy/dexterite-db` 0.1.0      | Dex kept by hand; no photos or identification |
+| Release | `alitschgy/dexterite` | Content                                       |
+| ------- | --------------------- | --------------------------------------------- |
+| 0.1.0   | 0.1.0                 | Dex kept by hand; no photos or identification |
 
 ## Quick start
 
