@@ -27,7 +27,7 @@ services:
       - ./reference:/bundle:ro
 
   db:
-    image: alitschgy/dexterite-db:0.1.0
+    image: postgres:18-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: dexterite

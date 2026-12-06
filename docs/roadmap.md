@@ -34,7 +34,8 @@ species photos.
 
 **`dexterite-inference`**
 
-- [ ] Add the species text embeddings (BioCLIP 2, 768 dimensions) to the reference bundle.
+- [ ] Species text embeddings (BioCLIP 2, 768 dimensions) for the inference service, which
+      compares a photo with every species and returns the best candidates with their scores.
 - [ ] Geographic prior: species per region from GBIF occurrences (CC0 / CC BY downloads only,
       download DOI cited), exported in the bundle.
 - [ ] Reference photos: 3 to 5 per species from Wikimedia Commons (Wikidata P18) and
@@ -46,7 +47,7 @@ species photos.
 
 **`dexterite-server`**
 
-- [ ] Import the new bundle content: embeddings into pgvector, `region_species`, `taxon_media`.
+- [ ] Import the new bundle content: `region_species`, `taxon_media`.
 - [ ] Photo upload: read EXIF (date, GPS), keep the private original, make a display copy
       without EXIF; local storage volume; license chosen per user (default in the account).
 - [ ] Identification: call `inference`, apply the geographic prior, taxonomic aggregation and
