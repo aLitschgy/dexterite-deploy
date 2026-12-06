@@ -130,10 +130,19 @@ accepted. Data is imported by versioned scripts, never by scraping an API.
 It builds the GBIF taxonomy, the Wikidata names, the reference photos, the species lists per
 region and the BioCLIP 2 text embeddings (no training, used by `inference` only, not
 imported into the database), and exports a **reference bundle**: a
-`manifest.json` and gzipped CSV files, each checked by SHA-256. The host imports it with
-`docker compose exec app import-reference /bundle/<version>`, in one transaction (see
-[reference-data.md](reference-data.md)). Bundles will be published with the releases of
-`dexterite-inference` and updated in one click from the administration.
+`manifest.json` and gzipped CSV files, each checked by SHA-256. The pipeline needs about 40 GB
+of raw downloads and runs on the maintainer's machine, never on an instance.
+
+From phase 2, the bundle ships **inside the `alitschgy/dexterite-inference` image**, with the
+text embeddings computed from the same species list: the taxa in the database and the species
+`inference` can propose always match. `inference` serves the bundle on its internal API
+(`/v1/reference`, without loading the model). At startup, `app` compares that version with the
+last import and, when the database is empty or older, imports it in the background, in one
+transaction: a new instance is ready without any command, and upgrading the `inference` image
+updates the reference data (owner decision, 2026-12-06). The administration shows the import
+and can run it again. `docker compose exec app import-reference /bundle/<version>` stays for
+hosts that build their own bundle (see [reference-data.md](reference-data.md)); until phase 2
+it is the only way to load the data.
 
 ## Architecture and data model
 
@@ -198,7 +207,13 @@ code, not by container. Release 0.1.0 has only `app` and `db`; `inference` comes
   identified and frees its memory when idle.
 - The model is not in the image. It is downloaded on first start into a `models` volume, at a
   pinned version, verified by SHA-256. A host without Internet access can drop the file into
-  that volume.
+  that volume. The reference bundle and its embeddings are in the image (see Reference
+  bundles).
+
+**Storage on an instance** (phase 2 estimate): `inference` image about 300 MB plus about
+150 MB of bundle and embeddings, model 1.2 GB (fp32) or 0.3 GB (int8) in the `models` volume;
+`app` about 200 MB; the database a few hundred MB plus the observations; user photos on
+top. About 2 GB in all before photos.
 
 **Model size, server side**
 

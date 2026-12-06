@@ -42,12 +42,15 @@ species photos.
       iNaturalist open data (CC0 / CC BY only), URLs and attribution only, exported in the bundle.
 - [ ] Inference service `/v1/identify`: model downloaded into the `models` volume (pinned
       revision, SHA-256), loaded on demand and freed when idle; fp32 by default, int8 option.
+- [ ] Ship the reference bundle and its embeddings in the image, and serve the bundle on
+      `/v1/reference` (version and files, without loading the model).
 - [ ] Publish `alitschgy/dexterite-inference` (amd64 and arm64) on Docker Hub on a tag.
-- [ ] Publish reference bundles with the releases.
 
 **`dexterite-server`**
 
 - [ ] Import the new bundle content: `region_species`, `taxon_media`.
+- [ ] Automatic import at startup from `inference` when the database is empty or older than
+      its bundle, in the background, shown in the administration; can be turned off.
 - [ ] Photo upload: read EXIF (date, GPS), keep the private original, make a display copy
       without EXIF; local storage volume; license chosen per user (default in the account).
 - [ ] Identification: call `inference`, apply the geographic prior, taxonomic aggregation and
@@ -58,8 +61,8 @@ species photos.
 - [ ] Species photos: thumbnails downloaded on demand and cached; user cover photo in the dex.
 - [ ] "About and credits" page: BioCLIP 2, BioCLIP and OpenCLIP citations, datasets, photo
       authors.
-- [ ] One-click update of the reference data from the administration (shown as "coming soon"
-      in 0.1.0).
+- [ ] Reference data in the administration: progress of the automatic import and a button
+      to run it again (replaces "coming soon" of 0.1.0).
 
 **`dexterite-deploy`**
 

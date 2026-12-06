@@ -18,9 +18,9 @@ uv run dexterite import occurrences
 uv run dexterite export bundle        # data/bundle/<date>/
 ```
 
-Bundles will be published with the releases of `dexterite-inference`, and the
-administration will then update the reference data in one click (shown as "Coming soon" in
-0.1.0).
+From phase 2, the bundle ships in the `alitschgy/dexterite-inference` image and the app
+imports it by itself at startup when the database is empty or older: the steps below are
+then only needed for a bundle you build yourself. Until then, import it by hand.
 
 ## Importing
 
