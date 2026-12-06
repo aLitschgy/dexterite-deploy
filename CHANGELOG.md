@@ -6,9 +6,9 @@ A release of this repository is a set of image versions tested together.
 
 ### Changed
 
-- The database runs on the official `postgres:18-alpine` image instead of
-  `alitschgy/dexterite-db`, which is no longer published (PostGIS and pgvector are no longer
-  used). **A 0.1.0 database cannot be reused as is**: start from an empty one, or convert it
+- `alitschgy/dexterite` 0.1.1, whose database runs on the official `postgres:18-alpine`
+  image instead of `alitschgy/dexterite-db`, which is no longer published (PostGIS and
+  pgvector are no longer used). **A 0.1.0 database cannot be reused as is**: start from an empty one, or convert it
   (docs/upgrade-and-backup.md).
 - Traefik: by default, this stack now creates its own `dexterite-web` network and Traefik joins
   it. To keep the app on Traefik's network as in 0.1.0, set `TRAEFIK_NETWORK=traefik` (your
