@@ -65,7 +65,8 @@ least 20 photographed observations on GBIF). Scores are well calibrated (tempera
 A photo produces 5 candidate species with a score. The interface shows 1, 3 or no proposal
 depending on confidence, and nothing is saved without a choice of the user.
 
-1. **Preprocessing.** The server reads the EXIF data (date, GPS) and stores it on the
+1. **Preprocessing.** JPEG, PNG and WebP are accepted (not HEIC: iOS browsers already send
+   JPEG). The server reads the EXIF data (date, GPS) and stores it on the
    observation. It keeps the original with its EXIF, visible to its owner only, and makes a
    copy without EXIF for any shared display. The image is resized for the model.
 2. **Image embedding.** BioCLIP 2 computes the image vector.
@@ -73,15 +74,20 @@ depending on confidence, and nothing is saved without a choice of the user.
    computed once in advance and loaded by `inference` with the model. Cosine similarity with
    every species, then softmax over all of them (the calibrated scores need the whole set, so
    no vector index would help): `inference` returns the best candidates with their scores.
-4. **Geographic prior.** A list of the species observed in the region, built from GBIF
-   occurrences per country or grid cell, re-weights the scores. A species out of range is not
-   excluded, only penalised: it may be migrating, escaped from captivity or poorly mapped.
+4. **Geographic prior.** A list of the species observed in each country, built from GBIF
+   occurrences, re-weights the scores. It is applied by `inference`, which receives the
+   position (EXIF, or the one the user gives) and finds the country with the Natural Earth
+   polygons: the server needs no geographic query. A species out of range is not excluded,
+   only penalised: it may be migrating, escaped from captivity or poorly mapped. Its strength
+   is fitted on the phase 0 evaluation set; a finer grid can come later (owner decision,
+   2026-12-06).
 5. **Taxonomic aggregation.** When no species stands out but several candidates share a genus
    or a family, that higher rank is proposed ("a woodpecker, _Dendrocopos_ sp.").
 6. **Validation.** Each candidate is shown with 3 to 5 freely licensed reference photos. The
    user confirms, picks another candidate, searches themselves or rejects. The raw prediction,
    the model version and the final choice are logged. The log stays on the instance, for
-   history and debugging, never to train the model.
+   history and debugging, never to train the model. A photo not validated yet waits in a
+   "To identify" list; one never validated is deleted after 30 days (configurable).
 
 **Display thresholds** (calibrated in phase 0)
 
@@ -176,7 +182,6 @@ Tables marked _(phase 2)_ do not exist yet.
 | `taxon_media` _(phase 2)_    | `taxon_id`, `url`, `author`, `license`, `source`, `source_url`, `position`, `thumbnail_key`                                                 |
 | `photo` _(phase 2)_          | `id`, `observation_id`, `original_key` (with EXIF, private), `display_key` (without EXIF), `license`, `is_cover`                            |
 | `identification` _(phase 2)_ | `id`, `photo_id`, `model_name`, `model_version`, `candidates` (JSON: top 5 and scores), `chosen_taxon_id`, `outcome` (confirmed, corrected, rejected) |
-| `region_species` _(phase 2)_ | `region_id`, `taxon_id`, `occurrence_count` (geographic prior)                                                                              |
 
 A user's dex is a view: the distinct taxa of their observations, with the first date and the
 number of observations. Each species is shown with the user's cover photo (`is_cover`) and the
@@ -205,9 +210,14 @@ code, not by container. Release 0.1.0 has only `app` and `db`; `inference` comes
 - `inference` stays separate: another language, 1.5 to 2 GB of RAM, independent restarts and
   model updates, can move to a machine with a GPU. It loads the model only when a photo is
   identified and frees its memory when idle.
-- The model is not in the image. It is downloaded on first start into a `models` volume, at a
-  pinned version, verified by SHA-256. A host without Internet access can drop the file into
-  that volume. The reference bundle and its embeddings are in the image (see Reference
+- The model is not in the image. The ONNX image encoder exported from BioCLIP 2 (MIT) is
+  published with the releases of `dexterite-inference`; `inference` downloads the chosen
+  variant on first start into a `models` volume, at a pinned version, verified by SHA-256. A
+  host without Internet access can drop the file into that volume.
+- The host chooses the variant with `DEXTERITE_MODEL_VARIANT`, explained in `.env.example`:
+  **int8 by default** (306 MB, about 0.7 GB of RAM, 0.1 s per photo) or fp32 (1.2 GB, about
+  2 GB of RAM, 0.3 s), which is more accurate: on common species the first candidate is right
+  78.4% of the time against 72.5% in int8 (owner decision, 2026-12-06). The reference bundle and its embeddings are in the image (see Reference
   bundles).
 
 **Storage on an instance** (phase 2 estimate): `inference` image about 300 MB plus about
@@ -220,7 +230,7 @@ top. About 2 GB in all before photos.
 | Variant                                            | Size                                    | Note                                                         |
 | -------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------ |
 | Full BioCLIP 2 (fp32, image + text)                | 1.71 GB (published file)                | Downloaded from Hugging Face; text is only used for import   |
-| Image encoder only, ONNX                           | 1,216 MB fp32, 306 MB int8              | **Loaded by the `inference` container** (fp32 by default)    |
+| Image encoder only, ONNX                           | 1,216 MB fp32, 306 MB int8              | **Loaded by the `inference` container** (int8 by default)    |
 | Species text embeddings (768 dimensions, fp16)     | about 1.5 MB per 1,000 species          | 87,849 species are about 135 MB, loaded by `inference`       |
 
 Measured in phase 0 on CPU: about 2 GB of RAM and 0.3 s per photo with the fp32 encoder, about 0.7 GB and 0.1 s in int8 (slightly less accurate).
