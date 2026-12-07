@@ -39,8 +39,10 @@ species photos.
 - [ ] Geographic prior: species per country from GBIF occurrences (CC0 / CC BY downloads only,
       download DOI cited), applied by `inference` from an optional position (Natural Earth
       countries); strength fitted on the evaluation set, "no animal" threshold calibrated.
-- [ ] Reference photos: 3 to 5 per species from Wikimedia Commons (Wikidata P18) and
-      iNaturalist open data (CC0, public domain, CC BY or CC BY-SA), URLs and attribution only, exported in the bundle.
+- [x] Reference photos: 3 to 5 per species from Wikimedia Commons (Wikidata P18) and
+      iNaturalist open data (CC0, public domain, CC BY or CC BY-SA), URLs and attribution only,
+      exported in the bundle (format 2). Bundle 2026-12-07: 95% of the identifiable species
+      have a photo, 79% have 3 to 5.
 - [ ] Inference service `/v1/identify`: ONNX encoder published with the releases, the variant
       chosen by `DEXTERITE_MODEL_VARIANT` (int8 by default, fp32) downloaded into the `models`
       volume (SHA-256), loaded on demand and freed when idle.
@@ -50,7 +52,7 @@ species photos.
 
 **`dexterite-server`**
 
-- [ ] Import the new bundle content: `taxon_media`.
+- [ ] Import the new bundle content (format 2): `taxon_media` and `taxon.identifiable`.
 - [ ] Automatic import at startup from `inference` when the database is empty or older than
       its bundle, in the background, shown in the administration; can be turned off.
 - [ ] Photo upload (JPEG, PNG, WebP): read EXIF (date, GPS), keep the private original, make a
@@ -58,12 +60,13 @@ species photos.
       account). "To identify" list; photos never validated deleted after 30 days.
 - [ ] Identification: call `inference` (with the position for the prior), apply the taxonomic
       aggregation and the display thresholds.
-- [ ] Penpot design first: validation screen, "To identify" list, photos in the dex and on the
+- [x] Penpot design first: validation screen, "To identify" list, photos in the dex and on the
       species page, About and credits.
 - [ ] Validation screen: candidates with reference photos and their attribution; confirm,
       pick another, search, reject. Nothing saved without the user's choice.
 - [ ] Identification log (`identification`: raw top 5, `model_name`, `model_version`, choice).
-- [ ] Species photos: thumbnails downloaded on demand and cached; user cover photo in the dex.
+- [ ] Species photos: reference photos loaded by the client from their source (a broken link
+      shows the next photo, the group icon when none is left); user cover photo in the dex.
 - [ ] "About and credits" page: BioCLIP 2, BioCLIP and OpenCLIP citations, datasets, photo
       authors.
 - [ ] Reference data in the administration: progress of the automatic import and a button
