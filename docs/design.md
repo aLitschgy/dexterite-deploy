@@ -65,7 +65,8 @@ least 20 photographed observations on GBIF). Scores are well calibrated (tempera
 A photo produces 5 candidate species with a score. The interface shows 1, 3 or no proposal
 depending on confidence, and nothing is saved without a choice of the user.
 
-1. **Preprocessing.** The server reads the EXIF data (date, GPS) and stores it on the
+1. **Preprocessing.** JPEG, PNG and WebP are accepted (not HEIC: iOS browsers already send
+   JPEG). The server reads the EXIF data (date, GPS) and stores it on the
    observation. It keeps the original with its EXIF, visible to its owner only, and makes a
    copy without EXIF for any shared display. The image is resized for the model.
 2. **Image embedding.** BioCLIP 2 computes the image vector.
@@ -73,15 +74,20 @@ depending on confidence, and nothing is saved without a choice of the user.
    computed once in advance and loaded by `inference` with the model. Cosine similarity with
    every species, then softmax over all of them (the calibrated scores need the whole set, so
    no vector index would help): `inference` returns the best candidates with their scores.
-4. **Geographic prior.** A list of the species observed in the region, built from GBIF
-   occurrences per country or grid cell, re-weights the scores. A species out of range is not
-   excluded, only penalised: it may be migrating, escaped from captivity or poorly mapped.
+4. **Geographic prior.** A list of the species observed in each country, built from GBIF
+   occurrences, re-weights the scores. It is applied by `inference`, which receives the
+   position (EXIF, or the one the user gives) and finds the country with the Natural Earth
+   polygons: the server needs no geographic query. A species out of range is not excluded,
+   only penalised: it may be migrating, escaped from captivity or poorly mapped. Its strength
+   is fitted on the phase 0 evaluation set; a finer grid can come later (owner decision,
+   2026-12-06).
 5. **Taxonomic aggregation.** When no species stands out but several candidates share a genus
    or a family, that higher rank is proposed ("a woodpecker, _Dendrocopos_ sp.").
 6. **Validation.** Each candidate is shown with 3 to 5 freely licensed reference photos. The
    user confirms, picks another candidate, searches themselves or rejects. The raw prediction,
    the model version and the final choice are logged. The log stays on the instance, for
-   history and debugging, never to train the model.
+   history and debugging, never to train the model. A photo not validated yet waits in a
+   "To identify" list; one never validated is deleted after 30 days (configurable).
 
 **Display thresholds** (calibrated in phase 0)
 
@@ -105,8 +111,8 @@ accepted. Data is imported by versioned scripts, never by scraping an API.
 | Reference taxonomy (ids, hierarchy)    | [GBIF Backbone Taxonomy](https://hosted-datasets.gbif.org/datasets/backbone/README.html)               | CC BY 4.0                                 | The Darwin Core archive also has `VernacularName.tsv`. The GBIF key is the pivot id.      |
 | Multilingual common names (main)       | [Wikidata](https://www.wikidata.org/wiki/Property:P1843), property P1843 and labels                    | CC0                                       | SPARQL queries or dump, matched on the GBIF key (P846).                                   |
 | Common names (complement)              | GBIF `VernacularName.tsv`                                                                              | CC BY 4.0 at backbone level               | Each name points to its source dataset: keep that field.                                  |
-| Species illustration photos            | Wikimedia Commons, through Wikidata (P18)                                                              | Per file (CC0, CC BY, CC BY-SA)           | Store author, license and URL. SA applies to the image itself (crops included).           |
-| Illustration photos and validation set | [iNaturalist Licensed Observation Images (AWS)](https://registry.opendata.aws/inaturalist-open-data)   | Per photo, **including CC BY-NC**         | Keep CC0 and CC BY only. The iNaturalist default is CC BY-NC: the filter is essential.    |
+| Species illustration photos            | Wikimedia Commons, through Wikidata (P18)                                                              | Per file (CC0, CC BY, CC BY-SA)           | Every version of CC BY and CC BY-SA, CC0 and public domain (PDM). Store author, license and URL. SA applies to the image itself (crops included). |
+| Illustration photos and validation set | [iNaturalist Licensed Observation Images (AWS)](https://registry.opendata.aws/inaturalist-open-data)   | Per photo, **including CC BY-NC**         | Display photos: CC0, CC BY and CC BY-SA. Validation set: CC0 and CC BY only. The iNaturalist default is CC BY-NC: the filter is essential. |
 | Geographic prior (species per region)  | GBIF occurrences                                                                                       | CC0, CC BY or CC BY-NC per dataset        | Filter downloads on CC0 and CC BY, and cite the DOI of the GBIF download.                 |
 | Place names (reverse geocoding)        | Optional geocoder; self-hosted [Photon](https://github.com/komoot/photon) recommended (OpenStreetMap)   | ODbL (OpenStreetMap data)                 | See [geocoder.md](geocoder.md).                                                           |
 
@@ -116,8 +122,12 @@ accepted. Data is imported by versioned scripts, never by scraping an API.
   through the website API.
 - Attribution in the iNaturalist format: "© Name, some rights reserved (CC-BY)", shown under
   each photo and listed on a "Credits" page. The pipeline keeps 3 to 5 reference photos per
-  species and imports only their URLs and attribution. The `app` container downloads the
-  thumbnails on demand and caches them.
+  species and imports only their URLs and attribution. Clients load the photos directly from
+  Wikimedia Commons and the iNaturalist open data bucket: no server cache or proxy (owner
+  decision, 2026-12-06), stated on the "About and credits" page. A photo that fails to load is
+  hidden and the next one shown. Links are refreshed with each bundle, built with every
+  inference release; photos are never looked up on the fly (the iNaturalist website API is
+  ruled out).
 - Exclude every NC dataset, including when an aggregator redistributes it.
 - Species names are shown in the interface language. A name missing in that language is
   replaced by the scientific name, never by a name in another language. The available
@@ -130,10 +140,19 @@ accepted. Data is imported by versioned scripts, never by scraping an API.
 It builds the GBIF taxonomy, the Wikidata names, the reference photos, the species lists per
 region and the BioCLIP 2 text embeddings (no training, used by `inference` only, not
 imported into the database), and exports a **reference bundle**: a
-`manifest.json` and gzipped CSV files, each checked by SHA-256. The host imports it with
-`docker compose exec app import-reference /bundle/<version>`, in one transaction (see
-[reference-data.md](reference-data.md)). Bundles will be published with the releases of
-`dexterite-inference` and updated in one click from the administration.
+`manifest.json` and gzipped CSV files, each checked by SHA-256. The pipeline needs about 40 GB
+of raw downloads and runs on the maintainer's machine, never on an instance.
+
+From phase 2, the bundle ships **inside the `alitschgy/dexterite-inference` image**, with the
+text embeddings computed from the same species list: the taxa in the database and the species
+`inference` can propose always match. `inference` serves the bundle on its internal API
+(`/v1/reference`, without loading the model). At startup, `app` compares that version with the
+last import and, when the database is empty or older, imports it in the background, in one
+transaction: a new instance is ready without any command, and upgrading the `inference` image
+updates the reference data (owner decision, 2026-12-06). The administration shows the import
+and can run it again. `docker compose exec app import-reference /bundle/<version>` stays for
+hosts that build their own bundle (see [reference-data.md](reference-data.md)); until phase 2
+it is the only way to load the data.
 
 ## Architecture and data model
 
@@ -164,10 +183,9 @@ Tables marked _(phase 2)_ do not exist yet.
 | `app_user`, `session`, `invitation` | Accounts (`email`, `locale`, …), sessions, invitation links                                                                          |
 | `instance_setting`           | Settings edited in the administration                                                                                                       |
 | `observation`                | `id`, `user_id`, `taxon_id`, `observed_at`, `latitude`, `longitude`, `location_precision`, `method` (manual or photo)                       |
-| `taxon_media` _(phase 2)_    | `taxon_id`, `url`, `author`, `license`, `source`, `source_url`, `position`, `thumbnail_key`                                                 |
+| `taxon_media` _(phase 2)_    | `taxon_id`, `url`, `author`, `license`, `source`, `source_url`, `position`, `width`, `height`                                                     |
 | `photo` _(phase 2)_          | `id`, `observation_id`, `original_key` (with EXIF, private), `display_key` (without EXIF), `license`, `is_cover`                            |
 | `identification` _(phase 2)_ | `id`, `photo_id`, `model_name`, `model_version`, `candidates` (JSON: top 5 and scores), `chosen_taxon_id`, `outcome` (confirmed, corrected, rejected) |
-| `region_species` _(phase 2)_ | `region_id`, `taxon_id`, `occurrence_count` (geographic prior)                                                                              |
 
 A user's dex is a view: the distinct taxa of their observations, with the first date and the
 number of observations. Each species is shown with the user's cover photo (`is_cover`) and the
@@ -196,16 +214,27 @@ code, not by container. Release 0.1.0 has only `app` and `db`; `inference` comes
 - `inference` stays separate: another language, 1.5 to 2 GB of RAM, independent restarts and
   model updates, can move to a machine with a GPU. It loads the model only when a photo is
   identified and frees its memory when idle.
-- The model is not in the image. It is downloaded on first start into a `models` volume, at a
-  pinned version, verified by SHA-256. A host without Internet access can drop the file into
-  that volume.
+- The model is not in the image. The ONNX image encoder exported from BioCLIP 2 (MIT) is
+  published with the releases of `dexterite-inference`; `inference` downloads the chosen
+  variant on first start into a `models` volume, at a pinned version, verified by SHA-256. A
+  host without Internet access can drop the file into that volume.
+- The host chooses the variant with `DEXTERITE_MODEL_VARIANT`, explained in `.env.example`:
+  **int8 by default** (306 MB, about 0.7 GB of RAM, 0.1 s per photo) or fp32 (1.2 GB, about
+  2 GB of RAM, 0.3 s), which is more accurate: on common species the first candidate is right
+  78.4% of the time against 72.5% in int8 (owner decision, 2026-12-06). The reference bundle and its embeddings are in the image (see Reference
+  bundles).
+
+**Storage on an instance** (phase 2 estimate): `inference` image about 300 MB plus about
+150 MB of bundle and embeddings, model 1.2 GB (fp32) or 0.3 GB (int8) in the `models` volume;
+`app` about 200 MB; the database a few hundred MB plus the observations; user photos on
+top. About 2 GB in all before photos.
 
 **Model size, server side**
 
 | Variant                                            | Size                                    | Note                                                         |
 | -------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------ |
 | Full BioCLIP 2 (fp32, image + text)                | 1.71 GB (published file)                | Downloaded from Hugging Face; text is only used for import   |
-| Image encoder only, ONNX                           | 1,216 MB fp32, 306 MB int8              | **Loaded by the `inference` container** (fp32 by default)    |
+| Image encoder only, ONNX                           | 1,216 MB fp32, 306 MB int8              | **Loaded by the `inference` container** (int8 by default)    |
 | Species text embeddings (768 dimensions, fp16)     | about 1.5 MB per 1,000 species          | 87,849 species are about 135 MB, loaded by `inference`       |
 
 Measured in phase 0 on CPU: about 2 GB of RAM and 0.3 s per photo with the fp32 encoder, about 0.7 GB and 0.1 s in int8 (slightly less accurate).
